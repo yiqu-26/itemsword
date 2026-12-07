@@ -16,7 +16,8 @@
   切换掉该物品后效果立即消失（每 5 tick 同步一次，换手持瞬间触发）
 - `enchants`：任意附魔，**等级可以超过原版上限**（例如锋利 12）
 - `unbreakable: true`：无法破坏
-- `bound: true`：绑定物品，死亡不掉落（复活后自动归还）
+- `bound-enabled: true`（或 `bound: true`）：绑定物品，死亡不掉落（复活后自动归还）——
+  和命数开关**完全独立**，`lives-enabled: false` 时照样生效
 - `lives-enabled`：是否开启命数系统（true/false，false 时 lives 配置不生效、Lore 不显示命数）
 - `lives` / `max-lives`：命数，每次死亡 -1，归零销毁；可用 `/isw repair <数量>` 修复
 - 生命上限/移速由本插件统一计算（会合并 Refine 的属性），避免两个插件互相覆盖
@@ -56,7 +57,7 @@ items:
     lives-enabled: true        # 是否开启命数
     lives: 20                  # 初始命数
     max-lives: 20              # 命数上限
-    bound: true                # 死亡不掉落
+    bound-enabled: true        # 死亡不掉落（独立开关）
     unbreakable: true          # 无法破坏
     enchants:
       DAMAGE_ALL: 12           # 锋利 12（超过原版上限）

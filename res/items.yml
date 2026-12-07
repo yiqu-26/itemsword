@@ -7,7 +7,9 @@
 # effects: 手持/穿戴时持续获得药水效果，格式 类型:等级（等级 0 表示 I 级，2 表示 III 级，可超原版）
 # enchants: 附魔名: 等级（可超过原版上限，例如锋利 12）
 # lives-enabled: 是否开启命数系统（true/false，false 时 lives 配置不生效、不显示命数）
-# bound: 死亡不掉落   unbreakable: 无法破坏
+# bound-enabled (或 bound): 是否开启死亡不掉落，和命数开关完全独立
+#   -> lives-enabled: false + bound-enabled: true = 不扣命、死亡也不掉
+# unbreakable: 无法破坏
 
 # ==================== 全局 Lore 模板 ====================
 # 所有物品默认用这里的样式；某个物品可以用 display-header / display-lore 单独覆盖
@@ -78,6 +80,8 @@ items:
     name: "&4&l嗜血之刃"
     lore:
       - "&7以敌人的鲜血为食。"
+    lives-enabled: false       # 关闭命数
+    bound-enabled: true        # 但死亡仍然不掉落（两者独立）
     attack-damage: 40
     attributes:
       crit-chance: 20

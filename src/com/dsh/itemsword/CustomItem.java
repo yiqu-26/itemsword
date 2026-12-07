@@ -69,7 +69,8 @@ public class CustomItem {
         item.livesEnabled = s.getBoolean("lives-enabled", true);
         item.lives = s.getInt("lives", 0);
         item.maxLives = Math.max(item.lives, s.getInt("max-lives", item.lives));
-        item.bound = s.getBoolean("bound", false);
+        // bound-enabled 与 bound 都支持，互相独立于命数开关
+        item.bound = s.getBoolean("bound-enabled", s.getBoolean("bound", false));
         item.unbreakable = s.getBoolean("unbreakable", false);
         if (s.contains("display-header")) {
             item.displayHeader = s.getString("display-header");
