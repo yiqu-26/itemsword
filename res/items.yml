@@ -1,0 +1,63 @@
+# ItemSword 自定义物品配置
+# material: 任意 Bukkit 材质名（DIAMOND_SWORD / IRON_SWORD / DIAMOND_CHESTPLATE ...）
+# attack-damage: 基础攻击力（与 Refine 淬炼的攻击力叠加）
+# attributes: 额外属性，可写 attack-damage / crit-chance / crit-damage /
+#             max-health / armor / defense / movement-speed
+# lifesteal: chance 0~1 触发概率，heal 每次回复生命点数
+# effects: 手持/穿戴时持续获得药水效果，格式 类型:等级（等级 0 表示 I 级，2 表示 III 级，可超原版）
+# enchants: 附魔名: 等级（可超过原版上限，例如锋利 12）
+items:
+  flame_sword:
+    material: DIAMOND_SWORD
+    name: "&c&l烈焰之剑"
+    lore:
+      - "&7燃烧吧，凡人之躯。"
+    attack-damage: 50
+    attributes:
+      crit-chance: 10
+      crit-damage: 50
+    lifesteal:
+      chance: 0.2
+      heal: 4
+    effects:
+      - "SPEED:2"
+      - "FIRE_RESISTANCE:1"
+    enchants:
+      DAMAGE_ALL: 12
+      FIRE_ASPECT: 5
+      DURABILITY: 5
+
+  vampire_blade:
+    material: IRON_SWORD
+    name: "&4&l嗜血之刃"
+    lore:
+      - "&7以敌人的鲜血为食。"
+    attack-damage: 40
+    attributes:
+      crit-chance: 20
+      crit-damage: 80
+    lifesteal:
+      chance: 0.5
+      heal: 6
+    effects:
+      - "NIGHT_VISION:0"
+    enchants:
+      DAMAGE_ALL: 8
+      DURABILITY: 3
+
+  titan_chest:
+    material: DIAMOND_CHESTPLATE
+    name: "&b&l泰坦胸甲"
+    lore:
+      - "&7沉重而坚不可摧。"
+    attack-damage: 0
+    attributes:
+      max-health: 40
+      armor: 20
+      defense: 10
+      movement-speed: -5
+    effects:
+      - "RESISTANCE:2"
+    enchants:
+      PROTECTION_ENVIRONMENTAL: 10
+      DURABILITY: 6

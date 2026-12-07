@@ -1,0 +1,10 @@
+name: ItemSword
+main: com.dsh.itemsword.ItemSwordPlugin
+version: 1.0.0
+author: dsh
+description: 自定义武器/物品：基础攻击力、吸血、药水效果、超等级附魔
+commands:
+  isw:
+    description: ItemSword 主指令
+    usage: /isw help
+    aliases: [itemsword]
