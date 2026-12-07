@@ -31,6 +31,7 @@ import java.util.Map;
 public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabCompleter {
 
     private final Map<String, CustomItem> items = new LinkedHashMap<String, CustomItem>();
+    private final LoreFormat loreFormat = new LoreFormat();
     private BukkitTask effectTask;
     private BukkitTask statTask;
 
@@ -103,7 +104,27 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
                 items.put(id.toLowerCase(), item);
             }
         }
+        loadLoreFormat(yaml);
         getLogger().info("已加载 " + items.size() + " 个自定义物品");
+    }
+
+    private void loadLoreFormat(YamlConfiguration yaml) {
+        loreFormat.header = yaml.getString("lore-format.header", "&6[武器属性]");
+        loreFormat.skipZeroLines = yaml.getBoolean("lore-format.skip-zero-lines", true);
+        loreFormat.lines.clear();
+        loreFormat.lines.addAll(yaml.getStringList("lore-format.lines"));
+        if (loreFormat.lines.isEmpty()) {
+            loreFormat.lines.add("&7基础攻击力: &c+%base-attack%");
+            loreFormat.lines.add("&7攻击力: &c+%attack-damage%");
+            loreFormat.lines.add("&7暴击几率: &c+%crit-chance%%");
+            loreFormat.lines.add("&7暴击伤害: &c+%crit-damage%%");
+            loreFormat.lines.add("&7生命上限: &c+%max-health%");
+            loreFormat.lines.add("&7护甲值: &c+%armor%");
+            loreFormat.lines.add("&7防御力: &c+%defense%%");
+            loreFormat.lines.add("&7移动速度: &c+%movement-speed%%");
+            loreFormat.lines.add("&7吸血: &c%lifesteal-chance%% &7概率回复 &c%lifesteal-heal% &7点");
+            loreFormat.lines.add("&7穿戴效果: &b%effects%");
+        }
     }
 
     public Map<String, CustomItem> getItems() {
@@ -263,7 +284,7 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
                 }
             }
             for (int i = 0; i < amount; i++) {
-                ItemStack item = ItemTag.build(tpl);
+                ItemStack item = ItemTag.build(tpl, loreFormat);
                 if (target.getInventory().firstEmpty() == -1) {
                     target.getWorld().dropItemNaturally(target.getLocation(), item);
                 } else {

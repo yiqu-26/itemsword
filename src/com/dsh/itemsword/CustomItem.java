@@ -39,6 +39,10 @@ public class CustomItem {
     /** 每次吸血回复的生命值 */
     public int lifestealHeal = 0;
 
+    /** 单独覆盖的 Lore 标题与属性行（为空则用全局 lore-format） */
+    public String displayHeader = null;
+    public List<String> displayLore = null;
+
     public CustomItem(String id, Material material, String name) {
         this.id = id;
         this.material = material;
@@ -53,6 +57,12 @@ public class CustomItem {
         CustomItem item = new CustomItem(id, mat, s.getString("name", id));
         item.lore.addAll(s.getStringList("lore"));
         item.attackDamage = s.getInt("attack-damage", 0);
+        if (s.contains("display-header")) {
+            item.displayHeader = s.getString("display-header");
+        }
+        if (s.contains("display-lore")) {
+            item.displayLore = s.getStringList("display-lore");
+        }
 
         ConfigurationSection attrs = s.getConfigurationSection("attributes");
         if (attrs != null) {

@@ -6,6 +6,33 @@
 # lifesteal: chance 0~1 触发概率，heal 每次回复生命点数
 # effects: 手持/穿戴时持续获得药水效果，格式 类型:等级（等级 0 表示 I 级，2 表示 III 级，可超原版）
 # enchants: 附魔名: 等级（可超过原版上限，例如锋利 12）
+
+# ==================== 全局 Lore 模板 ====================
+# 所有物品默认用这里的样式；某个物品可以用 display-header / display-lore 单独覆盖
+# 占位符：
+#   %base-attack%        基础攻击力
+#   %attack-damage%      基础攻击力 + attributes.attack-damage
+#   %crit-chance% %crit-damage% %max-health% %armor% %defense% %movement-speed%
+#   %lifesteal-chance%   吸血概率（百分数）
+#   %lifesteal-heal%     每次吸血回复量
+#   %effects%            药水效果文本
+#   %name% %id%
+# skip-zero-lines: true 时，某一行里引用的数值占位符全是 0 就自动隐藏该行
+lore-format:
+  header: "&6[武器属性]"
+  skip-zero-lines: true
+  lines:
+    - "&7基础攻击力: &c+%base-attack%"
+    - "&7攻击力: &c+%attack-damage%"
+    - "&7暴击几率: &c+%crit-chance%%"
+    - "&7暴击伤害: &c+%crit-damage%%"
+    - "&7生命上限: &c+%max-health%"
+    - "&7护甲值: &c+%armor%"
+    - "&7防御力: &c+%defense%%"
+    - "&7移动速度: &c+%movement-speed%%"
+    - "&7吸血: &c%lifesteal-chance%% &7概率回复 &c%lifesteal-heal% &7点"
+    - "&7穿戴效果: &b%effects%"
+
 items:
   flame_sword:
     material: DIAMOND_SWORD
@@ -26,6 +53,12 @@ items:
       DAMAGE_ALL: 12
       FIRE_ASPECT: 5
       DURABILITY: 5
+    # 单独覆盖这个物品的展示样式（可选）
+    display-lore:
+      - "&7攻击力: &c+%attack-damage%"
+      - "&7暴击: &c+%crit-chance%% &7/ &c+%crit-damage%%"
+      - "&7吸血: &c%lifesteal-chance%%"
+      - "&b火焰缠绕 &7(&f%effects%&7)"
 
   vampire_blade:
     material: IRON_SWORD
