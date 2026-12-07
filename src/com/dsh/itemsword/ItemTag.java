@@ -26,6 +26,10 @@ public final class ItemTag {
     public static final String P_ATTRS = "\u00a70#isw-attrs:";
     public static final String P_LIFE = "\u00a70#isw-life:";
     public static final String P_EFFECT = "\u00a70#isw-effects:";
+    public static final String P_ID = "\u00a70#isw-id:";
+    public static final String P_LIVES = "\u00a70#isw-lives:";
+    public static final String P_BOUND = "\u00a70#isw-bound:";
+    public static final String P_UNBREAK = "\u00a70#isw-unbreakable:";
 
     private static final Pattern PLACEHOLDER = Pattern.compile("%([a-zA-Z0-9\\-]+)%");
 
@@ -41,6 +45,10 @@ public final class ItemTag {
     }
 
     public static ItemStack build(CustomItem tpl, LoreFormat fmt) {
+        return build(tpl, fmt, tpl.lives);
+    }
+
+    public static ItemStack build(CustomItem tpl, LoreFormat fmt, int currentLives) {
         ItemStack item = new ItemStack(tpl.material, 1);
         ItemMeta meta = item.getItemMeta();
         meta.setDisplayName(color(tpl.name));
@@ -56,7 +64,7 @@ public final class ItemTag {
         }
         List<String> templateLines = tpl.displayLore != null ? tpl.displayLore : fmt.lines;
         for (String raw : templateLines) {
-            String rendered = render(raw, tpl, fmt.skipZeroLines);
+            String rendered = render(raw, tpl, currentLives, fmt.skipZeroLines);
             if (rendered != null) {
                 lore.add(color(rendered));
             }
@@ -80,6 +88,16 @@ public final class ItemTag {
         lore.add(P_ATTRS + attrs);
         lore.add(P_LIFE + (int) Math.round(tpl.lifestealChance * 100) + ":" + tpl.lifestealHeal);
         lore.add(P_EFFECT + effects);
+        lore.add(P_ID + tpl.id);
+        if (tpl.maxLives > 0) {
+            lore.add(P_LIVES + currentLives + "/" + tpl.maxLives);
+        }
+        if (tpl.bound) {
+            lore.add(P_BOUND + "1");
+        }
+        if (tpl.unbreakable) {
+            lore.add(P_UNBREAK + "1");
+        }
 
         meta.setLore(lore);
         for (Map.Entry<String, Integer> e : tpl.enchants.entrySet()) {
@@ -88,53 +106,59 @@ public final class ItemTag {
                 meta.addEnchant(en, e.getValue(), true);
             }
         }
+        if (tpl.unbreakable) {
+            try {
+                meta.spigot().setUnbreakable(true);
+            } catch (Throwable ignored) {
+            }
+        }
         item.setItemMeta(meta);
         return item;
     }
 
-    /**
-     * 渲染一行 Lore；skipZero 为 true 时，若这行引用的数值占位符全是 0 则返回 null（跳过）
-     */
-    private static String render(String raw, CustomItem tpl, boolean skipZero) {
+    /** 渲染一行 Lore；skipZero 为 true 时，全 0 数值行或空值行会被跳过 */
+    private static String render(String raw, CustomItem tpl, int lives, boolean skipZero) {
         Matcher m = PLACEHOLDER.matcher(raw);
         StringBuilder out = new StringBuilder();
         int last = 0;
-        boolean used = false;
-        boolean allZero = true;
         boolean hasNumeric = false;
+        boolean allZero = true;
+        boolean empty = false;
         while (m.find()) {
             out.append(raw, last, m.start());
             String key = m.group(1);
-            String value = valueOf(key, tpl);
-            if (value != null) {
+            String value = valueOf(key, tpl, lives);
+            if (value == null) {
+                out.append(m.group(0));
+            } else {
                 out.append(value);
-                used = true;
                 if (isNumeric(key)) {
                     hasNumeric = true;
                     if (!"0".equals(value)) {
                         allZero = false;
                     }
+                } else if (value.isEmpty()) {
+                    empty = true;
                 }
-            } else {
-                out.append(m.group(0));
             }
             last = m.end();
         }
         out.append(raw.substring(last));
-        if (skipZero && hasNumeric && allZero) {
+        if (skipZero && ((hasNumeric && allZero) || empty)) {
             return null;
         }
-        return used || !raw.contains("%") ? out.toString() : out.toString();
+        return out.toString().replace("+-", "-");
     }
 
     private static boolean isNumeric(String key) {
         return key.equals("base-attack") || key.equals("attack-damage") || key.equals("crit-chance")
                 || key.equals("crit-damage") || key.equals("max-health") || key.equals("armor")
                 || key.equals("defense") || key.equals("movement-speed")
-                || key.equals("lifesteal-chance") || key.equals("lifesteal-heal");
+                || key.equals("lifesteal-chance") || key.equals("lifesteal-heal")
+                || key.equals("lives") || key.equals("max-lives");
     }
 
-    private static String valueOf(String key, CustomItem tpl) {
+    private static String valueOf(String key, CustomItem tpl, int lives) {
         if (key.equals("base-attack")) {
             return String.valueOf(tpl.attackDamage);
         }
@@ -147,6 +171,18 @@ public final class ItemTag {
         }
         if (key.equals("lifesteal-heal")) {
             return String.valueOf(tpl.lifestealHeal);
+        }
+        if (key.equals("lives")) {
+            return tpl.maxLives > 0 ? String.valueOf(lives) : "0";
+        }
+        if (key.equals("max-lives")) {
+            return String.valueOf(tpl.maxLives);
+        }
+        if (key.equals("bound")) {
+            return tpl.bound ? "&a已绑定（死亡不掉落）" : "";
+        }
+        if (key.equals("unbreakable")) {
+            return tpl.unbreakable ? "&a无法破坏" : "";
         }
         if (key.equals("effects")) {
             return effectsText(tpl);
@@ -216,10 +252,15 @@ public final class ItemTag {
     }
 
     public static class Data {
+        public String id = null;
         public int attack = 0;
         public final Map<String, Integer> attrs = new LinkedHashMap<String, Integer>();
         public double lifeChance = 0;
         public int lifeHeal = 0;
+        public int lives = 0;
+        public int maxLives = 0;
+        public boolean bound = false;
+        public boolean unbreakable = false;
         public final List<CustomItem.EffectSpec> effects = new ArrayList<CustomItem.EffectSpec>();
     }
 
@@ -282,6 +323,26 @@ public final class ItemTag {
                         }
                     }
                 }
+            } else if (line.startsWith(P_ID)) {
+                d = d == null ? new Data() : d;
+                d.id = strip(line.substring(P_ID.length())).trim();
+            } else if (line.startsWith(P_LIVES)) {
+                d = d == null ? new Data() : d;
+                String raw = strip(line.substring(P_LIVES.length())).trim();
+                String[] p = raw.split("/");
+                if (p.length >= 2) {
+                    try {
+                        d.lives = Integer.parseInt(p[0]);
+                        d.maxLives = Integer.parseInt(p[1]);
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            } else if (line.startsWith(P_BOUND)) {
+                d = d == null ? new Data() : d;
+                d.bound = true;
+            } else if (line.startsWith(P_UNBREAK)) {
+                d = d == null ? new Data() : d;
+                d.unbreakable = true;
             }
         }
         return d;

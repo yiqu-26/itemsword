@@ -39,6 +39,14 @@ public class CustomItem {
     /** 每次吸血回复的生命值 */
     public int lifestealHeal = 0;
 
+    /** 命数：初始/上限，0 表示没有命数限制 */
+    public int lives = 0;
+    public int maxLives = 0;
+    /** 绑定：死亡不掉落 */
+    public boolean bound = false;
+    /** 无法破坏 */
+    public boolean unbreakable = false;
+
     /** 单独覆盖的 Lore 标题与属性行（为空则用全局 lore-format） */
     public String displayHeader = null;
     public List<String> displayLore = null;
@@ -57,6 +65,10 @@ public class CustomItem {
         CustomItem item = new CustomItem(id, mat, s.getString("name", id));
         item.lore.addAll(s.getStringList("lore"));
         item.attackDamage = s.getInt("attack-damage", 0);
+        item.lives = s.getInt("lives", 0);
+        item.maxLives = Math.max(item.lives, s.getInt("max-lives", item.lives));
+        item.bound = s.getBoolean("bound", false);
+        item.unbreakable = s.getBoolean("unbreakable", false);
         if (s.contains("display-header")) {
             item.displayHeader = s.getString("display-header");
         }

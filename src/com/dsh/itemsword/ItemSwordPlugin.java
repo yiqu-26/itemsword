@@ -16,6 +16,8 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
@@ -37,6 +39,8 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
 
     private final Map<String, CustomItem> items = new LinkedHashMap<String, CustomItem>();
     private final LoreFormat loreFormat = new LoreFormat();
+    /** 死亡时保留的绑定物品（复活后归还） */
+    private final Map<java.util.UUID, List<ItemStack>> keptItems = new LinkedHashMap<java.util.UUID, List<ItemStack>>();
     private BukkitTask effectTask;
     /** 记录每个玩家被本插件挂上的药水效果（类型 -> 等级），切换装备时用于立即移除 */
     private final Map<java.util.UUID, Map<PotionEffectType, Integer>> appliedEffects = new LinkedHashMap<java.util.UUID, Map<PotionEffectType, Integer>>();
@@ -137,6 +141,9 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
             loreFormat.lines.add("&7移动速度: &c+%movement-speed%%");
             loreFormat.lines.add("&7吸血: &c%lifesteal-chance%% &7概率回复 &c%lifesteal-heal% &7点");
             loreFormat.lines.add("&7穿戴效果: &b%effects%");
+            loreFormat.lines.add("&7命数: &c%lives%&7/&c%max-lives%");
+            loreFormat.lines.add("%bound%");
+            loreFormat.lines.add("%unbreakable%");
         }
     }
 
@@ -286,6 +293,117 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
         appliedEffects.remove(event.getPlayer().getUniqueId());
     }
 
+    /** 修复手持物品命数：+amount，不超过上限 */
+    private boolean repair(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player)) {
+            sender.sendMessage(color("&c只有玩家能使用"));
+            return true;
+        }
+        Player player = (Player) sender;
+        if (args.length < 2) {
+            sender.sendMessage(color("&e用法: /isw repair <数量>"));
+            return true;
+        }
+        int amount;
+        try {
+            amount = Integer.parseInt(args[1]);
+        } catch (NumberFormatException e) {
+            sender.sendMessage(color("&c数量必须是数字"));
+            return true;
+        }
+        ItemStack hand = player.getItemInHand();
+        ItemTag.Data data = ItemTag.parse(hand);
+        if (data == null || data.maxLives <= 0) {
+            sender.sendMessage(color("&c手持物品没有命数设定"));
+            return true;
+        }
+        CustomItem tpl = items.get(data.id == null ? "" : data.id.toLowerCase());
+        if (tpl == null) {
+            sender.sendMessage(color("&c找不到该物品的配置（items.yml）"));
+            return true;
+        }
+        int newLives = Math.min(tpl.maxLives, data.lives + Math.max(0, amount));
+        ItemStack rebuilt = ItemTag.build(tpl, loreFormat, newLives);
+        player.setItemInHand(rebuilt);
+        sender.sendMessage(color("&a已修复 &f" + tpl.id + " &a命数: &e" + data.lives + " &7-> &e" + newLives
+                + " &7(上限 " + tpl.maxLives + ")"));
+        return true;
+    }
+
+    @EventHandler
+    public void onDeath(PlayerDeathEvent event) {
+        Player player = event.getEntity();
+        String keepInv = player.getWorld().getGameRuleValue("keepInventory");
+        if (keepInv != null && keepInv.equalsIgnoreCase("true")) {
+            // 保留物品：直接改背包里的物品命数
+            ItemStack[] contents = player.getInventory().getContents();
+            for (int i = 0; i < contents.length; i++) {
+                ItemStack updated = decrementLives(player, contents[i]);
+                contents[i] = updated;
+            }
+            player.getInventory().setContents(contents);
+            return;
+        }
+
+        List<ItemStack> newDrops = new ArrayList<ItemStack>();
+        List<ItemStack> kept = new ArrayList<ItemStack>();
+        for (ItemStack drop : event.getDrops()) {
+            ItemTag.Data data = ItemTag.parse(drop);
+            if (data == null) {
+                newDrops.add(drop);
+                continue;
+            }
+            ItemStack updated = decrementLives(player, drop);
+            if (updated == null) {
+                continue; // 命数耗尽，已销毁
+            }
+            if (data.bound) {
+                kept.add(updated);
+            } else {
+                newDrops.add(updated);
+            }
+        }
+        event.getDrops().clear();
+        event.getDrops().addAll(newDrops);
+        if (!kept.isEmpty()) {
+            keptItems.put(player.getUniqueId(), kept);
+        }
+    }
+
+    /** 命数 -1，返回更新后的物品；命数耗尽返回 null（销毁） */
+    private ItemStack decrementLives(Player player, ItemStack item) {
+        ItemTag.Data data = ItemTag.parse(item);
+        if (data == null || data.maxLives <= 0) {
+            return item;
+        }
+        int lives = data.lives - 1;
+        if (lives <= 0) {
+            player.sendMessage(color("&c你的 &f" + (data.id == null ? "物品" : data.id) + " &c命数耗尽，已损毁"));
+            return null;
+        }
+        CustomItem tpl = items.get(data.id == null ? "" : data.id.toLowerCase());
+        if (tpl == null) {
+            return item;
+        }
+        player.sendMessage(color("&7你的 &f" + tpl.id + " &7命数 -1，剩余 &c" + lives + "&7/&c" + data.maxLives));
+        return ItemTag.build(tpl, loreFormat, lives);
+    }
+
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent event) {
+        List<ItemStack> kept = keptItems.remove(event.getPlayer().getUniqueId());
+        if (kept == null) {
+            return;
+        }
+        for (ItemStack item : kept) {
+            if (event.getPlayer().getInventory().firstEmpty() == -1) {
+                event.getPlayer().getWorld().dropItemNaturally(event.getPlayer().getLocation(), item);
+            } else {
+                event.getPlayer().getInventory().addItem(item);
+            }
+        }
+    }
+
     // ---------------- 指令 ----------------
 
     @Override
@@ -299,6 +417,8 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
             sender.sendMessage(color("&e/isw help &7- 显示帮助"));
             sender.sendMessage(color("&e/isw list &7- 列出所有自定义物品"));
             sender.sendMessage(color("&e/isw give <玩家> <物品id> [数量] &7- 给予自定义物品"));
+            sender.sendMessage(color("&e/isw repair <数量> &7- 修复手持物品的命数"));
+            sender.sendMessage(color("&e/isw debug <id> &7- 打印生成物品的 Lore（调试）"));
             sender.sendMessage(color("&e/isw reload &7- 重载 items.yml"));
             sender.sendMessage(color("&7除 help 外都需要 OP 权限"));
             sender.sendMessage(color("&8&m--------------------------------"));
@@ -321,6 +441,28 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
                         + "&7) 攻击力 " + it.attackDamage));
             }
             return true;
+        }
+        if (sub.equals("debug")) {
+            if (args.length < 2) {
+                sender.sendMessage(color("&e用法: /isw debug <物品id>"));
+                return true;
+            }
+            CustomItem tpl = items.get(args[1].toLowerCase());
+            if (tpl == null) {
+                sender.sendMessage(color("&c没有这个物品"));
+                return true;
+            }
+            ItemStack built = ItemTag.build(tpl, loreFormat);
+            sender.sendMessage(color("&e==== " + tpl.id + " 生成的 Lore ===="));
+            if (built.getItemMeta() != null && built.getItemMeta().hasLore()) {
+                for (String line : built.getItemMeta().getLore()) {
+                    sender.sendMessage(line);
+                }
+            }
+            return true;
+        }
+        if (sub.equals("repair")) {
+            return repair(sender, args);
         }
         if (sub.equals("give")) {
             if (args.length < 3) {
@@ -365,7 +507,7 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
         if (args.length == 1) {
             out.add("help");
             if (sender.isOp() || sender.hasPermission("itemsword.admin")) {
-                out.addAll(java.util.Arrays.asList("list", "give", "reload"));
+                out.addAll(java.util.Arrays.asList("list", "give", "repair", "reload"));
             }
             return filter(out, args[0]);
         }
@@ -381,6 +523,10 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
         if (args.length == 3 && args[0].equalsIgnoreCase("give")) {
             out.addAll(items.keySet());
             return filter(out, args[2]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("repair")) {
+            out.addAll(java.util.Arrays.asList("1", "5", "10", "15", "20"));
+            return filter(out, args[1]);
         }
         if (args.length == 4 && args[0].equalsIgnoreCase("give")) {
             out.addAll(java.util.Arrays.asList("1", "5", "10", "32", "64"));

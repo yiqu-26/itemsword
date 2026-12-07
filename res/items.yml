@@ -32,6 +32,9 @@ lore-format:
     - "&7移动速度: &c+%movement-speed%%"
     - "&7吸血: &c%lifesteal-chance%% &7概率回复 &c%lifesteal-heal% &7点"
     - "&7穿戴效果: &b%effects%"
+    - "&7命数: &c%lives%&7/&c%max-lives%"
+    - "%bound%"
+    - "%unbreakable%"
 
 items:
   flame_sword:
@@ -40,6 +43,10 @@ items:
     lore:
       - "&7燃烧吧，凡人之躯。"
     attack-damage: 50
+    lives: 20
+    max-lives: 20
+    bound: true
+    unbreakable: true
     attributes:
       crit-chance: 10
       crit-damage: 50
@@ -59,6 +66,9 @@ items:
       - "&7暴击: &c+%crit-chance%% &7/ &c+%crit-damage%%"
       - "&7吸血: &c%lifesteal-chance%%"
       - "&b火焰缠绕 &7(&f%effects%&7)"
+      - "&7命数: &c%lives%&7/&c%max-lives%"
+      - "%bound%"
+      - "%unbreakable%"
 
   vampire_blade:
     material: IRON_SWORD

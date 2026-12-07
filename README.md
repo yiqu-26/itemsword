@@ -15,6 +15,9 @@
 - `effects`：**只有手持/穿戴时才生效**的药水效果，支持全部药水类型，**等级可以超出原版**；
   切换掉该物品后效果立即消失（每 5 tick 同步一次，换手持瞬间触发）
 - `enchants`：任意附魔，**等级可以超过原版上限**（例如锋利 12）
+- `unbreakable: true`：无法破坏
+- `bound: true`：绑定物品，死亡不掉落（复活后自动归还）
+- `lives` / `max-lives`：命数，每次死亡 -1，归零销毁；可用 `/isw repair <数量>` 修复
 - 生命上限/移速由本插件统一计算（会合并 Refine 的属性），避免两个插件互相覆盖
 
 ## 指令
@@ -24,6 +27,8 @@
 | `/isw help` | 帮助（所有人可用） |
 | `/isw list` | 列出所有自定义物品 |
 | `/isw give <玩家> <id> [数量]` | 给予自定义物品 |
+| `/isw repair <数量>` | 修复手持物品命数（不超过上限） |
+| `/isw debug <id>` | 打印生成的 Lore（调试） |
 | `/isw reload` | 重载 items.yml |
 
 权限：OP 或 `itemsword.admin`。
@@ -47,6 +52,10 @@ items:
     effects:
       - "SPEED:2"              # 等级 2 = III 级（0 = I 级）
       - "FIRE_RESISTANCE:1"
+    lives: 20                  # 初始命数
+    max-lives: 20              # 命数上限
+    bound: true                # 死亡不掉落
+    unbreakable: true          # 无法破坏
     enchants:
       DAMAGE_ALL: 12           # 锋利 12（超过原版上限）
       FIRE_ASPECT: 5
@@ -61,6 +70,7 @@ items:
 
 - 物品数据写在 Lore 末尾的黑色隐藏行里（`§0#isw-...`），改配置后需要重新 `/isw give`
 - 攻击/暴击/吸血在 `EntityDamageByEntityEvent` 结算；护甲/防御在 `EntityDamageEvent` 结算
+- 死亡时遍历掉落物：命数 -1；`bound` 的物品收起来，复活时自动放回背包
 - 药水效果每 5 tick 同步一次（持续 60 tick 挂着），只保留当前手持/穿戴物品提供的那几种；
   切换装备时立即移除本插件挂的旧效果（玩家自己喝的同类药水不会被误删）
 - 生命上限/移速每秒刷新，并会读取 Refine 插件当前装备的淬炼属性一起计算
