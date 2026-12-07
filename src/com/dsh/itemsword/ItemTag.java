@@ -89,7 +89,7 @@ public final class ItemTag {
         lore.add(P_LIFE + (int) Math.round(tpl.lifestealChance * 100) + ":" + tpl.lifestealHeal);
         lore.add(P_EFFECT + effects);
         lore.add(P_ID + tpl.id);
-        if (tpl.maxLives > 0) {
+        if (tpl.livesEnabled && tpl.maxLives > 0) {
             lore.add(P_LIVES + currentLives + "/" + tpl.maxLives);
         }
         if (tpl.bound) {
@@ -173,10 +173,10 @@ public final class ItemTag {
             return String.valueOf(tpl.lifestealHeal);
         }
         if (key.equals("lives")) {
-            return tpl.maxLives > 0 ? String.valueOf(lives) : "0";
+            return tpl.livesEnabled && tpl.maxLives > 0 ? String.valueOf(lives) : "0";
         }
         if (key.equals("max-lives")) {
-            return String.valueOf(tpl.maxLives);
+            return tpl.livesEnabled ? String.valueOf(tpl.maxLives) : "0";
         }
         if (key.equals("bound")) {
             return tpl.bound ? "&a已绑定（死亡不掉落）" : "";

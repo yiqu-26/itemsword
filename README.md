@@ -17,6 +17,7 @@
 - `enchants`：任意附魔，**等级可以超过原版上限**（例如锋利 12）
 - `unbreakable: true`：无法破坏
 - `bound: true`：绑定物品，死亡不掉落（复活后自动归还）
+- `lives-enabled`：是否开启命数系统（true/false，false 时 lives 配置不生效、Lore 不显示命数）
 - `lives` / `max-lives`：命数，每次死亡 -1，归零销毁；可用 `/isw repair <数量>` 修复
 - 生命上限/移速由本插件统一计算（会合并 Refine 的属性），避免两个插件互相覆盖
 
@@ -52,6 +53,7 @@ items:
     effects:
       - "SPEED:2"              # 等级 2 = III 级（0 = I 级）
       - "FIRE_RESISTANCE:1"
+    lives-enabled: true        # 是否开启命数
     lives: 20                  # 初始命数
     max-lives: 20              # 命数上限
     bound: true                # 死亡不掉落

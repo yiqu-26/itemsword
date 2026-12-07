@@ -40,6 +40,7 @@ public class CustomItem {
     public int lifestealHeal = 0;
 
     /** 命数：初始/上限，0 表示没有命数限制 */
+    public boolean livesEnabled = true;
     public int lives = 0;
     public int maxLives = 0;
     /** 绑定：死亡不掉落 */
@@ -65,6 +66,7 @@ public class CustomItem {
         CustomItem item = new CustomItem(id, mat, s.getString("name", id));
         item.lore.addAll(s.getStringList("lore"));
         item.attackDamage = s.getInt("attack-damage", 0);
+        item.livesEnabled = s.getBoolean("lives-enabled", true);
         item.lives = s.getInt("lives", 0);
         item.maxLives = Math.max(item.lives, s.getInt("max-lives", item.lives));
         item.bound = s.getBoolean("bound", false);

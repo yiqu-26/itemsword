@@ -6,6 +6,8 @@
 # lifesteal: chance 0~1 触发概率，heal 每次回复生命点数
 # effects: 手持/穿戴时持续获得药水效果，格式 类型:等级（等级 0 表示 I 级，2 表示 III 级，可超原版）
 # enchants: 附魔名: 等级（可超过原版上限，例如锋利 12）
+# lives-enabled: 是否开启命数系统（true/false，false 时 lives 配置不生效、不显示命数）
+# bound: 死亡不掉落   unbreakable: 无法破坏
 
 # ==================== 全局 Lore 模板 ====================
 # 所有物品默认用这里的样式；某个物品可以用 display-header / display-lore 单独覆盖
@@ -43,6 +45,7 @@ items:
     lore:
       - "&7燃烧吧，凡人之躯。"
     attack-damage: 50
+    lives-enabled: true
     lives: 20
     max-lives: 20
     bound: true
