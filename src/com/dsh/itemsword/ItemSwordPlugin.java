@@ -12,7 +12,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
@@ -28,11 +33,13 @@ import java.util.Map;
  * ItemSword - 自定义武器/物品插件
  * 自定义基础攻击力（与 Refine 淬炼属性叠加）、吸血、药水效果、超等级附魔
  */
-public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabCompleter {
+public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabCompleter, Listener {
 
     private final Map<String, CustomItem> items = new LinkedHashMap<String, CustomItem>();
     private final LoreFormat loreFormat = new LoreFormat();
     private BukkitTask effectTask;
+    /** 记录每个玩家被本插件挂上的药水效果（类型 -> 等级），切换装备时用于立即移除 */
+    private final Map<java.util.UUID, Map<PotionEffectType, Integer>> appliedEffects = new LinkedHashMap<java.util.UUID, Map<PotionEffectType, Integer>>();
     private BukkitTask statTask;
 
     @Override
@@ -40,19 +47,25 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
         copyResource("items.yml");
         loadItems();
         getServer().getPluginManager().registerEvents(new CombatListener(this), this);
+        getServer().getPluginManager().registerEvents(this, this);
         getCommand("isw").setExecutor(this);
         getCommand("isw").setTabCompleter(this);
 
-        // 每秒刷新药水效果与生命/移速
+        // 每 5 tick 同步一次药水效果（切换手持/装备会立即生效），生命/移速每秒刷新
         effectTask = Bukkit.getScheduler().runTaskTimer(this, new Runnable() {
+            int tick = 0;
+
             @Override
             public void run() {
+                tick += 5;
                 for (Player p : Bukkit.getOnlinePlayers()) {
                     applyEffects(p);
-                    applyStats(p);
+                    if (tick % 20 == 0) {
+                        applyStats(p);
+                    }
                 }
             }
-        }, 20L, 20L);
+        }, 5L, 5L);
         getLogger().info("ItemSword enabled: " + items.size() + " items");
     }
 
@@ -194,14 +207,13 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
         return v == null ? 0 : v;
     }
 
-    /** 给手持/穿戴的自定义物品挂上药水效果 */
+    /**
+     * 只保留当前手持/穿戴物品提供的药水效果：
+     * 切换掉装备后，立即移除由本插件挂上的旧效果
+     */
     public void applyEffects(Player player) {
-        List<ItemStack> gear = new ArrayList<ItemStack>();
-        gear.add(player.getItemInHand());
-        for (ItemStack armor : player.getInventory().getArmorContents()) {
-            gear.add(armor);
-        }
-        for (ItemStack item : gear) {
+        Map<PotionEffectType, Integer> desired = new LinkedHashMap<PotionEffectType, Integer>();
+        for (ItemStack item : allGear(player)) {
             ItemTag.Data d = ItemTag.parse(item);
             if (d == null) {
                 continue;
@@ -210,19 +222,68 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
                 if (spec.type.isInstant()) {
                     continue;
                 }
-                PotionEffect current = null;
-                for (PotionEffect pe : player.getActivePotionEffects()) {
-                    if (pe.getType().equals(spec.type)) {
-                        current = pe;
+                Integer old = desired.get(spec.type);
+                if (old == null || spec.amplifier > old) {
+                    desired.put(spec.type, spec.amplifier);
+                }
+            }
+        }
+
+        Map<PotionEffectType, Integer> prev = appliedEffects.get(player.getUniqueId());
+        if (prev != null) {
+            for (Map.Entry<PotionEffectType, Integer> e : prev.entrySet()) {
+                if (desired.containsKey(e.getKey())) {
+                    continue;
+                }
+                for (PotionEffect active : player.getActivePotionEffects()) {
+                    if (active.getType().equals(e.getKey()) && active.getAmplifier() == e.getValue()
+                            && active.getDuration() <= 80) {
+                        player.removePotionEffect(e.getKey());
                         break;
                     }
                 }
-                if (current != null && current.getAmplifier() >= spec.amplifier && current.getDuration() > 100) {
-                    continue;
-                }
-                player.addPotionEffect(new PotionEffect(spec.type, 300, spec.amplifier, true), true);
             }
         }
+
+        for (Map.Entry<PotionEffectType, Integer> e : desired.entrySet()) {
+            PotionEffect current = null;
+            for (PotionEffect pe : player.getActivePotionEffects()) {
+                if (pe.getType().equals(e.getKey())) {
+                    current = pe;
+                    break;
+                }
+            }
+            if (current != null && current.getAmplifier() >= e.getValue() && current.getDuration() > 40) {
+                continue;
+            }
+            player.addPotionEffect(new PotionEffect(e.getKey(), 60, e.getValue(), true), true);
+        }
+        appliedEffects.put(player.getUniqueId(), desired);
+    }
+
+    private List<ItemStack> allGear(Player player) {
+        List<ItemStack> list = new ArrayList<ItemStack>();
+        list.add(player.getItemInHand());
+        for (ItemStack armor : player.getInventory().getArmorContents()) {
+            list.add(armor);
+        }
+        return list;
+    }
+
+    @EventHandler
+    public void onHeld(PlayerItemHeldEvent event) {
+        final Player player = event.getPlayer();
+        Bukkit.getScheduler().runTask(this, new Runnable() {
+            @Override
+            public void run() {
+                applyEffects(player);
+            }
+        });
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        appliedEffects.remove(event.getPlayer().getUniqueId());
     }
 
     // ---------------- 指令 ----------------

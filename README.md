@@ -12,7 +12,8 @@
 - `attack-damage`：基础攻击力，和 Refine 淬炼出的攻击力叠加
 - `attributes`：额外属性，支持 `attack-damage / crit-chance / crit-damage / max-health / armor / defense / movement-speed`
 - `lifesteal`：按概率吸血，触发时瞬间回复指定生命
-- `effects`：手持/穿戴时持续获得药水效果，支持全部药水类型，**等级可以超出原版**
+- `effects`：**只有手持/穿戴时才生效**的药水效果，支持全部药水类型，**等级可以超出原版**；
+  切换掉该物品后效果立即消失（每 5 tick 同步一次，换手持瞬间触发）
 - `enchants`：任意附魔，**等级可以超过原版上限**（例如锋利 12）
 - 生命上限/移速由本插件统一计算（会合并 Refine 的属性），避免两个插件互相覆盖
 
@@ -60,5 +61,6 @@ items:
 
 - 物品数据写在 Lore 末尾的黑色隐藏行里（`§0#isw-...`），改配置后需要重新 `/isw give`
 - 攻击/暴击/吸血在 `EntityDamageByEntityEvent` 结算；护甲/防御在 `EntityDamageEvent` 结算
-- 药水效果每秒刷新一次（持续 300 tick，避免闪断）
+- 药水效果每 5 tick 同步一次（持续 60 tick 挂着），只保留当前手持/穿戴物品提供的那几种；
+  切换装备时立即移除本插件挂的旧效果（玩家自己喝的同类药水不会被误删）
 - 生命上限/移速每秒刷新，并会读取 Refine 插件当前装备的淬炼属性一起计算
