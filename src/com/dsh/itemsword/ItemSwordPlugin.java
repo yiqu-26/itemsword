@@ -42,6 +42,11 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
     private final LoreFormat loreFormat = new LoreFormat();
     /** 死亡时保留的绑定物品（复活后归还） */
     private final Map<UUID, List<ItemStack>> keptItems = new LinkedHashMap<UUID, List<ItemStack>>();
+    /** 超过两排心的额外生命池：真实血量固定 40（两排心），装备多出来的生命进这里 */
+    private final Map<UUID, Double> virtualHp = new LinkedHashMap<UUID, Double>();
+    private final Map<UUID, Double> bonusMax = new LinkedHashMap<UUID, Double>();
+    private final Map<UUID, double[]> pendingAbsorb = new LinkedHashMap<UUID, double[]>();
+    public static final double BASE_MAX_HEALTH = 40.0;
     private BukkitTask effectTask;
     /** 记录每个玩家被本插件挂上的药水效果（类型 -> 等级），切换装备时用于立即移除 */
     private final Map<UUID, Map<PotionEffectType, Integer>> appliedEffects = new LinkedHashMap<UUID, Map<PotionEffectType, Integer>>();
@@ -67,10 +72,21 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
                     applyEffects(p);
                     if (tick % 20 == 0) {
                         applyStats(p);
+                        regenVirtual(p);
                     }
                 }
             }
         }, 5L, 5L);
+
+        // 每 tick 把"被池子吃掉的血"补回来（保留原版受击动画，又不会真的掉血）
+        Bukkit.getScheduler().runTaskTimer(this, new Runnable() {
+            @Override
+            public void run() {
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    postDamageAbsorb(p);
+                }
+            }
+        }, 1L, 1L);
         getLogger().info("ItemSword enabled: " + items.size() + " items");
     }
 
@@ -194,19 +210,132 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
     public void applyStats(Player player) {
         Map<String, Integer> own = ownTotals(player);
         Map<String, Integer> ref = refineTotals(player);
-        double maxHealth = 20.0 + get(own, "max-health") + get(ref, "max-health");
-        if (player.getMaxHealth() != maxHealth) {
-            player.setMaxHealth(maxHealth);
+        double total = 20.0 + get(own, "max-health") + get(ref, "max-health");
+        double bonus = Math.max(0.0, total - BASE_MAX_HEALTH);
+
+        if (player.getMaxHealth() != BASE_MAX_HEALTH) {
+            player.setMaxHealth(BASE_MAX_HEALTH);
         }
-        if (player.getHealth() > maxHealth) {
-            player.setHealth(maxHealth);
+        if (player.getHealth() > BASE_MAX_HEALTH) {
+            player.setHealth(BASE_MAX_HEALTH);
         }
+        UUID id = player.getUniqueId();
+        Double cur = virtualHp.get(id);
+        if (cur == null) {
+            virtualHp.put(id, bonus);
+        } else {
+            virtualHp.put(id, Math.min(cur, bonus));
+        }
+        bonusMax.put(id, bonus);
+
         float speed = (float) (0.2 * (1.0 + (get(own, "movement-speed") + get(ref, "movement-speed")) / 100.0));
         if (speed > 1.0f) {
             speed = 1.0f;
         }
         if (Math.abs(player.getWalkSpeed() - speed) > 0.0001) {
             player.setWalkSpeed(speed);
+        }
+    }
+
+    public double getVirtual(Player player) {
+        Double v = virtualHp.get(player.getUniqueId());
+        return v == null ? 0 : v;
+    }
+
+    public double getBonusMax(Player player) {
+        Double v = bonusMax.get(player.getUniqueId());
+        return v == null ? 0 : v;
+    }
+
+    public void setVirtual(Player player, double value) {
+        virtualHp.put(player.getUniqueId(), Math.max(0, value));
+    }
+
+    public double totalMax(Player player) {
+        return BASE_MAX_HEALTH + getBonusMax(player);
+    }
+
+    public double totalHealth(Player player) {
+        return player.getHealth() + getVirtual(player);
+    }
+
+    /** 回血时超出真实上限的部分灌进池子 */
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void onRegain(org.bukkit.event.entity.EntityRegainHealthEvent event) {
+        if (!(event.getEntity() instanceof Player)) {
+            return;
+        }
+        Player player = (Player) event.getEntity();
+        double pool = getVirtual(player);
+        double bonus = getBonusMax(player);
+        if (pool >= bonus) {
+            return;
+        }
+        double after = player.getHealth() + event.getAmount();
+        if (after > BASE_MAX_HEALTH) {
+            double overflow = Math.min(after - BASE_MAX_HEALTH, bonus - pool);
+            if (overflow > 0) {
+                setVirtual(player, pool + overflow);
+            }
+        }
+    }
+
+    /** 受伤时先让血正常掉（保留受击动画），下一 tick 再从池子把被吃掉的部分补回来 */
+    @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onDamage(org.bukkit.event.entity.EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player)) {
+            return;
+        }
+        Player player = (Player) event.getEntity();
+        if (event.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.STARVATION) {
+            return;
+        }
+        double pool = getVirtual(player);
+        if (pool <= 0) {
+            return;
+        }
+        double health = player.getHealth();
+        double damage = event.getFinalDamage();
+        if (damage <= 0) {
+            return;
+        }
+        // 防止一次伤害直接打死：把"超过剩余血量"的部分先由池子吃掉
+        double lethalCap = Math.max(0.0, health - 0.5);
+        if (damage > lethalCap) {
+            double absorb = Math.min(pool, damage - lethalCap);
+            pool -= absorb;
+            setVirtual(player, pool);
+            damage -= absorb;
+            event.setDamage(Math.max(0.0, damage));
+        }
+        pendingAbsorb.put(player.getUniqueId(), new double[]{health, pool});
+    }
+
+    private void postDamageAbsorb(Player player) {
+        double[] data = pendingAbsorb.remove(player.getUniqueId());
+        if (data == null || player.isDead()) {
+            return;
+        }
+        double before = data[0];
+        double pool = getVirtual(player);
+        double lost = before - player.getHealth();
+        if (lost <= 0) {
+            return;
+        }
+        double absorb = Math.min(pool, lost);
+        if (absorb <= 0) {
+            return;
+        }
+        player.setHealth(Math.min(BASE_MAX_HEALTH, player.getHealth() + absorb));
+        setVirtual(player, pool - absorb);
+    }
+
+    /** 吃饱且真实血量满时，池子每秒回 1 点 */
+    private void regenVirtual(Player player) {
+        double bonus = getBonusMax(player);
+        double cur = getVirtual(player);
+        if (bonus > cur && player.getHealth() >= BASE_MAX_HEALTH && player.getFoodLevel() >= 18) {
+            setVirtual(player, Math.min(bonus, cur + 1));
         }
     }
 
