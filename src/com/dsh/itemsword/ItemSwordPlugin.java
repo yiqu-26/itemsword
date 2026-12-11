@@ -269,6 +269,10 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
             return;
         }
         Player player = (Player) event.getEntity();
+        // 饿死这类非战斗伤害直接扣真实血量，不走虚拟池
+        if (event.getCause() == org.bukkit.event.entity.EntityDamageEvent.DamageCause.STARVATION) {
+            return;
+        }
         double pool = getVirtual(player);
         if (pool <= 0) {
             return;
