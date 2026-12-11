@@ -295,14 +295,19 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
             return;
         }
         double health = player.getHealth();
-        double damage = event.getFinalDamage();
+        double damage = event.getDamage();
         if (damage <= 0) {
             return;
         }
-        // 防止一次伤害直接打死：把"超过剩余血量"的部分先由池子吃掉
-        double lethalCap = Math.max(0.0, health - 0.5);
-        if (damage > lethalCap) {
-            double absorb = Math.min(pool, damage - lethalCap);
+        // 伤害 >= 真实血量 + 池子总量：不保命，直接按原版吃满伤害（高伤害武器该秒就秒）
+        double total = health + pool;
+        if (damage >= total) {
+            return;
+        }
+        // 没超过总量：保证不会被打死，超出剩余血量的部分由池子顶掉
+        double cap = Math.max(0.0, health - 0.5);
+        if (damage > cap) {
+            double absorb = Math.min(pool, damage - cap);
             pool -= absorb;
             setVirtual(player, pool);
             damage -= absorb;
