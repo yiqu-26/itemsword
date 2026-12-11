@@ -295,8 +295,10 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
             return;
         }
         double health = player.getHealth();
-        double damage = event.getDamage();
-        if (damage <= 0) {
+        // 用最终伤害(已经算上淬炼/ItemSword 的护甲、防御减伤)，不是原始伤害
+        double baseDamage = event.getDamage();
+        double damage = event.getFinalDamage();
+        if (damage <= 0 || baseDamage <= 0) {
             return;
         }
         // 伤害 >= 真实血量 + 池子总量：不保命，直接按原版吃满伤害（高伤害武器该秒就秒）
@@ -310,8 +312,9 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
             double absorb = Math.min(pool, damage - cap);
             pool -= absorb;
             setVirtual(player, pool);
-            damage -= absorb;
-            event.setDamage(Math.max(0.0, damage));
+            double remaining = damage - absorb;
+            // 按比例换算回基础伤害，保留护甲/防御/抗性等减伤
+            event.setDamage(baseDamage * (remaining / damage));
         }
         pendingAbsorb.put(player.getUniqueId(), new double[]{health, pool});
     }
