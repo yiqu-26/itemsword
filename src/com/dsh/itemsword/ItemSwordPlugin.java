@@ -30,6 +30,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * ItemSword - 自定义武器/物品插件
@@ -40,10 +41,16 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
     private final Map<String, CustomItem> items = new LinkedHashMap<String, CustomItem>();
     private final LoreFormat loreFormat = new LoreFormat();
     /** 死亡时保留的绑定物品（复活后归还） */
-    private final Map<java.util.UUID, List<ItemStack>> keptItems = new LinkedHashMap<java.util.UUID, List<ItemStack>>();
+    private final Map<UUID, List<ItemStack>> keptItems = new LinkedHashMap<UUID, List<ItemStack>>();
+    /** 虚拟血量（超过 40 点的额外生命，伤害先扣这里，客户端血条固定两排） */
+    private final Map<UUID, Double> virtualHp = new LinkedHashMap<UUID, Double>();
+    /** 每个玩家当前装备提供的额外生命上限 */
+    private final Map<UUID, Double> bonusMax = new LinkedHashMap<UUID, Double>();
+
+    public static final double BASE_MAX_HEALTH = 40.0;
     private BukkitTask effectTask;
     /** 记录每个玩家被本插件挂上的药水效果（类型 -> 等级），切换装备时用于立即移除 */
-    private final Map<java.util.UUID, Map<PotionEffectType, Integer>> appliedEffects = new LinkedHashMap<java.util.UUID, Map<PotionEffectType, Integer>>();
+    private final Map<UUID, Map<PotionEffectType, Integer>> appliedEffects = new LinkedHashMap<UUID, Map<PotionEffectType, Integer>>();
     private BukkitTask statTask;
 
     @Override
@@ -66,6 +73,7 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
                     applyEffects(p);
                     if (tick % 20 == 0) {
                         applyStats(p);
+                        regenVirtual(p);
                     }
                 }
             }
@@ -193,13 +201,25 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
     public void applyStats(Player player) {
         Map<String, Integer> own = ownTotals(player);
         Map<String, Integer> ref = refineTotals(player);
-        double maxHealth = 20.0 + get(own, "max-health") + get(ref, "max-health");
-        if (player.getMaxHealth() != maxHealth) {
-            player.setMaxHealth(maxHealth);
+        double total = 20.0 + get(own, "max-health") + get(ref, "max-health");
+        double bonus = Math.max(0.0, total - BASE_MAX_HEALTH);
+
+        // 真实血条固定两排（上限 40），超出的部分进虚拟血量
+        if (player.getMaxHealth() != BASE_MAX_HEALTH) {
+            player.setMaxHealth(BASE_MAX_HEALTH);
         }
-        if (player.getHealth() > maxHealth) {
-            player.setHealth(maxHealth);
+        if (player.getHealth() > BASE_MAX_HEALTH) {
+            player.setHealth(BASE_MAX_HEALTH);
         }
+        UUID id = player.getUniqueId();
+        Double cur = virtualHp.get(id);
+        if (cur == null) {
+            virtualHp.put(id, bonus);
+        } else {
+            virtualHp.put(id, Math.min(cur, bonus));
+        }
+        bonusMax.put(id, bonus);
+
         float speed = (float) (0.2 * (1.0 + (get(own, "movement-speed") + get(ref, "movement-speed")) / 100.0));
         if (speed > 1.0f) {
             speed = 1.0f;
@@ -207,6 +227,70 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
         if (Math.abs(player.getWalkSpeed() - speed) > 0.0001) {
             player.setWalkSpeed(speed);
         }
+    }
+
+    public double getVirtual(Player player) {
+        Double v = virtualHp.get(player.getUniqueId());
+        return v == null ? 0 : v;
+    }
+
+    public double getBonusMax(Player player) {
+        Double v = bonusMax.get(player.getUniqueId());
+        return v == null ? 0 : v;
+    }
+
+    public void setVirtual(Player player, double value) {
+        virtualHp.put(player.getUniqueId(), Math.max(0, value));
+    }
+
+    public double totalMax(Player player) {
+        return BASE_MAX_HEALTH + getBonusMax(player);
+    }
+
+    public double totalHealth(Player player) {
+        return player.getHealth() + getVirtual(player);
+    }
+
+    /** 周期恢复虚拟血量：吃饱且真实血量满时，每秒 +1 直到上限 */
+    private void regenVirtual(Player player) {
+        double bonus = getBonusMax(player);
+        if (bonus <= 0) {
+            return;
+        }
+        double cur = getVirtual(player);
+        if (cur < bonus && player.getHealth() >= BASE_MAX_HEALTH && player.getFoodLevel() >= 18) {
+            setVirtual(player, Math.min(bonus, cur + 1));
+        }
+    }
+
+    @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onDamage(org.bukkit.event.entity.EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player)) {
+            return;
+        }
+        Player player = (Player) event.getEntity();
+        double pool = getVirtual(player);
+        if (pool <= 0) {
+            return;
+        }
+        double damage = event.getDamage();
+        double absorbed = Math.min(pool, damage);
+        setVirtual(player, pool - absorbed);
+        if (absorbed >= damage) {
+            event.setCancelled(true);
+        } else {
+            event.setDamage(damage - absorbed);
+        }
+    }
+
+    @EventHandler
+    public void onJoinReset(org.bukkit.event.player.PlayerJoinEvent event) {
+        applyStats(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onRespawnReset(org.bukkit.event.player.PlayerRespawnEvent event) {
+        applyStats(event.getPlayer());
     }
 
     private int get(Map<String, Integer> map, String key) {
