@@ -42,7 +42,7 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
     private final LoreFormat loreFormat = new LoreFormat();
     /** 死亡时保留的绑定物品（复活后归还） */
     private final Map<UUID, List<ItemStack>> keptItems = new LinkedHashMap<UUID, List<ItemStack>>();
-    /** 血量上限固定 40（两排 20 颗心）；装备的生命上限属性不再提高血量 */
+    /** 初始血量上限 40（两排 20 颗心），装备的生命上限属性照常叠加 */
     public static final double BASE_MAX_HEALTH = 40.0;
     private BukkitTask effectTask;
     /** 记录每个玩家被本插件挂上的药水效果（类型 -> 等级），切换装备时用于立即移除 */
@@ -197,7 +197,7 @@ public class ItemSwordPlugin extends JavaPlugin implements CommandExecutor, TabC
     public void applyStats(Player player) {
         Map<String, Integer> own = ownTotals(player);
         Map<String, Integer> ref = refineTotals(player);
-        double maxHealth = BASE_MAX_HEALTH;
+        double maxHealth = BASE_MAX_HEALTH + get(own, "max-health") + get(ref, "max-health");
         if (player.getMaxHealth() != maxHealth) {
             player.setMaxHealth(maxHealth);
         }
